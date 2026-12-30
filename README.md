@@ -87,6 +87,7 @@ PI_IMAGE_PROTOCOL=kitty pi
 - Images start at column 0, matching how pi's built-in tool images are drawn; text in messages is padded one column.
 - Only standalone image lines are rendered. An image inline with prose, like `see ![x](/tmp/x.png)`, stays as Markdown text.
 - This extension does not fetch remote images — no network I/O happens in the render path.
+- **pi-zentui interaction:** when pi-zentui's user-message style is enabled (its default), user messages are left as plain Markdown text instead of images. pi-zentui re-renders user messages itself and strips all terminal control sequences (including the Kitty graphics protocol), so an image could not survive there; assistant and custom messages still render normally. To get images in user messages too, set `components.userMessages.enabled` to `false` in `~/.pi/agent/zentui.json` (you lose zentui's user-message frame).
 
 ## Development
 

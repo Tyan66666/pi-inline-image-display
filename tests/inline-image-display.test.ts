@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 
+import { UserMessageComponent } from "@earendil-works/pi-coding-agent";
 import { setCapabilities, setCellDimensions } from "@earendil-works/pi-tui";
 
 import {
@@ -157,6 +158,37 @@ describe("transformMarkdown", () => {
 		const file = writeTmp("inline.png", PNG_1X1);
 		const markdown = `look at this ![shot](${file}) please`;
 		assert.equal(transform(markdown), markdown);
+	});
+
+	test("leaves user messages untouched while pi-zentui owns user message rendering", () => {
+		const file = writeTmp("zentui.png", PNG_1X1);
+		const markdown = `![shot](${file})`;
+		const symbol = Symbol.for("pi-zentui.prototype-patch-registry");
+		const proto = UserMessageComponent.prototype as unknown as Record<PropertyKey, unknown>;
+		const previous = Object.getOwnPropertyDescriptor(proto, symbol);
+		proto[symbol] = new Map([["user-message-render", { registration: {} }]]);
+		try {
+			assert.equal(transform(markdown, { messageType: "user" }), markdown);
+			assert.ok(transform(markdown, { messageType: "assistant" }).includes("\x1b_G"));
+		} finally {
+			if (previous) Object.defineProperty(proto, symbol, previous);
+			else delete proto[symbol];
+		}
+	});
+
+	test("renders user messages when the zentui patch is inactive", () => {
+		const file = writeTmp("zentui-off.png", PNG_1X1);
+		const markdown = `![shot](${file})`;
+		const symbol = Symbol.for("pi-zentui.prototype-patch-registry");
+		const proto = UserMessageComponent.prototype as unknown as Record<PropertyKey, unknown>;
+		const previous = Object.getOwnPropertyDescriptor(proto, symbol);
+		proto[symbol] = new Map([["user-message-render", {}]]);
+		try {
+			assert.ok(transform(markdown, { messageType: "user" }).includes("\x1b_G"));
+		} finally {
+			if (previous) Object.defineProperty(proto, symbol, previous);
+			else delete proto[symbol];
+		}
 	});
 
 	test("leaves remote URLs untouched", () => {

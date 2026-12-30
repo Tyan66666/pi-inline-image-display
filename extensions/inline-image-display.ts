@@ -27,7 +27,7 @@ import { homedir } from "node:os";
 import { dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, UserMessageComponent } from "@earendil-works/pi-coding-agent";
 import {
 	allocateImageId,
 	getCapabilities,
@@ -390,9 +390,29 @@ interface TransformContext {
 	availableWidth: number;
 }
 
+// pi-zentui replaces UserMessageComponent.prototype.render with its own framed
+// renderer and sanitizes every control sequence (including the Kitty graphics
+// APC) out of user messages. When that override is active, a transformed user
+// message would lose its image sequence but keep the invisible filler rows,
+// showing an empty box. Detect it so user messages stay plain Markdown text.
+const ZENTUI_PATCH_REGISTRY = Symbol.for("pi-zentui.prototype-patch-registry");
+
+export function isUserMessageRendererOverridden(): boolean {
+	try {
+		const proto = UserMessageComponent.prototype as unknown as Record<PropertyKey, unknown>;
+		const registry = proto[ZENTUI_PATCH_REGISTRY];
+		if (!(registry instanceof Map)) return false;
+		const record = registry.get("user-message-render") as { registration?: unknown } | undefined;
+		return Boolean(record?.registration);
+	} catch {
+		return false;
+	}
+}
+
 function transformMarkdown(markdown: string, context: TransformContext): string {
 	if (!markdown.includes("![") && !/\.(png|jpe?g|webp|bmp|gif)\b/i.test(markdown)) return markdown;
 	if (context.isStreaming) return markdown;
+	if (context.messageType === "user" && isUserMessageRendererOverridden()) return markdown;
 	if (getCapabilities().images !== "kitty") return markdown;
 
 	const lines = markdown.split("\n");
@@ -462,4 +482,10 @@ export default function inlineImageDisplay(pi: ExtensionAPI): void {
 }
 
 // Exported for tests.
-export { transformMarkdown, loadConfig, resolveLocalImagePath, CONFIG_PATH, DEFAULT_CONFIG };
+export {
+	transformMarkdown,
+	loadConfig,
+	resolveLocalImagePath,
+	CONFIG_PATH,
+	DEFAULT_CONFIG,
+};
