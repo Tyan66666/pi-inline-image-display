@@ -1,5 +1,7 @@
 # pi-inline-image-display
 
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
+
 A [pi](https://github.com/earendil-works/pi-coding-agent) extension that renders standalone Markdown image lines pointing at local files as real inline images in the terminal.
 
 Write this in a message (assistant or user):
@@ -106,3 +108,7 @@ node --test tests/*.test.ts
 ```
 
 Requires Node.js >= 22.19.0 (tests run the TypeScript files directly).
+
+## License
+
+Licensed under the [MIT + No Capture License (MITNC-1.1)](LICENSE) — a source-available MIT-style license that excludes AI labs that capture public knowledge and then lock the public out. See [the-shop/mitnc](https://github.com/the-shop/mitnc) for details.

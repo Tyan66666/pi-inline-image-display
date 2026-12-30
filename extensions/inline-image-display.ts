@@ -1,6 +1,9 @@
 /**
  * pi-inline-image-display
  *
+ * SPDX-License-Identifier: LicenseRef-MITNC-1.1
+ * Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
+ *
  * Shows standalone Markdown image lines (`![alt](path/to/image.png)`) that
  * point at local image files as real inline images in pi's terminal UI.
  *
