@@ -233,4 +233,30 @@ describe("transformMarkdown", () => {
 		const markdown = "plain text\n\nno images here";
 		assert.equal(transform(markdown), markdown);
 	});
+
+	test("does not touch image syntax inside fenced code blocks", () => {
+		const file = writeTmp("fenced.png", PNG_1X1);
+		const markdown = ["before", "", "```markdown", `![demo](${file})`, "```", "", "after"].join("\n");
+		assert.equal(transform(markdown), markdown);
+	});
+
+	test("does not touch tilde-fenced code blocks and resumes after the fence closes", () => {
+		const file = writeTmp("tilde.png", PNG_1X1);
+		const markdown = ["~~~", `![demo](${file})`, "~~~", `![demo](${file})`].join("\n");
+		const out = transform(markdown);
+		const lines = out.split("\n");
+		assert.equal(lines[1], `![demo](${file})`);
+		assert.ok(lines.some((line) => line.includes("\x1b_G")), "expected the line after the fence to render");
+	});
+
+	test("renders a bare local image path on its own line", () => {
+		const file = writeTmp("bare.png", PNG_1X1);
+		assert.ok(transform(file).includes("\x1b_G"));
+	});
+
+	test("does not touch a bare image path inside prose", () => {
+		const file = writeTmp("prose.png", PNG_1X1);
+		const markdown = `look at this ${file} please`;
+		assert.equal(transform(markdown), markdown);
+	});
 });

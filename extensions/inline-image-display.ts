@@ -305,9 +305,22 @@ function buildRenderedImage(path: string, mimeType: string): RenderedImage | nul
 /**
  * Standalone image line: `![alt](target)` or `![alt](target "title")`,
  * where target may be `<...>` to include spaces. The whole line must be the
- * image (inline images inside prose stay as text).
+ * image (inline images inside prose stay as text). Up to 3 leading spaces are
+ * allowed; 4+ spaces would be an indented code block.
  */
-const IMAGE_LINE_RE = /^\s*!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)\s*$/;
+const IMAGE_LINE_RE = /^ {0,3}!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)\s*$/;
+
+/**
+ * Bare local image path on its own line — this is what pi inserts when you
+ * paste a screenshot from the clipboard (`/var/folders/.../pi-clipboard-*.png`).
+ */
+const IMAGE_PATH_LINE_RE = /^ {0,3}(<[^>]+>|\S+)\s*$/;
+
+/** Cheap pre-check so ordinary text lines never touch the filesystem. */
+const IMAGE_EXTENSION_RE = /\.(png|jpe?g|webp|bmp|gif)(?:\)|"|'|\s|>|$)/i;
+
+/** Opening / closing line of a fenced code block. */
+const FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
 // Invisible zero-width space used as a filler line. Markdown collapses blank
 // lines, so the extra rows needed for a multi-row Kitty image must be
@@ -372,20 +385,49 @@ interface TransformContext {
 }
 
 function transformMarkdown(markdown: string, context: TransformContext): string {
-	if (!markdown.includes("![")) return markdown;
+	if (!markdown.includes("![") && !/\.(png|jpe?g|webp|bmp|gif)\b/i.test(markdown)) return markdown;
 	if (context.isStreaming) return markdown;
 	if (getCapabilities().images !== "kitty") return markdown;
 
 	const lines = markdown.split("\n");
 	let changed = false;
 	const out: string[] = [];
+	// Fenced code blocks are verbatim: a sample `![alt](path)` inside ```
+	// must stay text, not be replaced by a Kitty escape sequence.
+	let fence: { char: string; length: number } | null = null;
 	for (const line of lines) {
-		const match = IMAGE_LINE_RE.exec(line);
-		if (!match) {
+		const fenceMatch = FENCE_RE.exec(line);
+		if (fence) {
+			out.push(line);
+			if (
+				fenceMatch &&
+				fenceMatch[1][0] === fence.char &&
+				fenceMatch[1].length >= fence.length &&
+				fenceMatch[2].trim() === ""
+			) {
+				fence = null;
+			}
+			continue;
+		}
+		if (fenceMatch && (fenceMatch[1][0] === "~" || !fenceMatch[2].includes("`"))) {
+			fence = { char: fenceMatch[1][0], length: fenceMatch[1].length };
 			out.push(line);
 			continue;
 		}
-		const rendered = renderImageLines(match[1], context.availableWidth);
+
+		const imageMatch = IMAGE_LINE_RE.exec(line);
+		let target: string | null = imageMatch ? imageMatch[1] : null;
+		if (!target) {
+			const pathMatch = IMAGE_PATH_LINE_RE.exec(line);
+			if (pathMatch && IMAGE_EXTENSION_RE.test(pathMatch[1])) {
+				target = pathMatch[1];
+			}
+		}
+		if (!target) {
+			out.push(line);
+			continue;
+		}
+		const rendered = renderImageLines(target, context.availableWidth);
 		if (!rendered) {
 			out.push(line);
 			continue;
