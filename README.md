@@ -22,6 +22,7 @@ and in terminals that support the Kitty graphics protocol (Ghostty, Kitty, WezTe
 - Remote URLs (`http://`, `https://`), `data:` URIs and SVG files are not rendered.
 - Rendered output is cached per file path + mtime + size, so repeated redraws do not re-decode the image.
 - Anything that cannot be rendered (GIF when `displayGIF` is false, SVG, missing/oversized files, remote URLs, non-Kitty terminals, conversion failures) falls back to showing the full original line as inline code — `![alt](path)` — because pi's Markdown renderer would otherwise collapse it to just the alt text.
+- Injects a short `inline_images` section into the system prompt (via `before_agent_start` / `systemPromptOptions.sections`) on Kitty terminals, so the model knows it can show a local image to you by emitting a standalone `![alt](path)` line. The text is static and changes only when `displayGIF` changes, so the prompt stays cache-friendly.
 
 ## Supported formats
 

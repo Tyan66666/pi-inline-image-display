@@ -9,6 +9,8 @@ import { setCapabilities, setCellDimensions } from "@earendil-works/pi-tui";
 
 import {
 	DEFAULT_CONFIG,
+	applyInlineImagePromptSection,
+	inlineImagePromptSection,
 	loadConfig,
 	resolveLocalImagePath,
 	transformMarkdown,
@@ -125,6 +127,29 @@ describe("loadConfig", () => {
 		assert.equal(loadConfig(path).maxWidthCols, 40);
 		writeFileSync(path, JSON.stringify({ maxWidthCols: 25 }));
 		assert.equal(loadConfig(path).maxWidthCols, 25);
+	});
+});
+
+describe("system prompt section", () => {
+	test("adds the inline_images section on Kitty terminals", () => {
+		const options = { sections: {} as Record<string, string> };
+		applyInlineImagePromptSection(options);
+		assert.match(options.sections.inline_images, /standalone line/);
+		assert.match(options.sections.inline_images, /!\[alt\]\(\/path\/to\/image\.png\)/);
+		assert.match(options.sections.inline_images, /png, jpg, webp, bmp/);
+		assert.doesNotMatch(options.sections.inline_images, /gif/);
+	});
+
+	test("mentions GIF only when displayGIF is enabled", () => {
+		writeConfig({ displayGIF: true });
+		assert.match(inlineImagePromptSection(), /gif \(first frame\)/);
+	});
+
+	test("removes the section on terminals without Kitty images", () => {
+		setCapabilities({ images: null, trueColor: true, hyperlinks: true });
+		const options = { sections: { inline_images: "stale" } as Record<string, string> };
+		applyInlineImagePromptSection(options);
+		assert.equal(options.sections.inline_images, undefined);
 	});
 });
 

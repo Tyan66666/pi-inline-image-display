@@ -488,10 +488,45 @@ function transformMarkdown(markdown: string, context: TransformContext): string 
 }
 
 // ---------------------------------------------------------------------------
+// System prompt hint
+// ---------------------------------------------------------------------------
+
+const INLINE_IMAGE_SECTION_NAME = "inline_images";
+
+/**
+ * Prompt section telling the model how to make an image show up: a standalone
+ * Markdown image line (or bare local path) is rendered by the transformer.
+ * Kept short and static so the structured prompt diff stays stable across turns.
+ */
+export function inlineImagePromptSection(): string {
+	const config = loadConfig(configPath());
+	const formats = config.displayGIF ? "png, jpg, webp, bmp, gif (first frame)" : "png, jpg, webp, bmp";
+	return (
+		"Local image files are rendered inline in the user's terminal when they appear as a standalone line: " +
+		"`![alt](/path/to/image.png)` on its own line, or a bare local path on its own line. " +
+		`Supported formats: ${formats}. ` +
+		"Use this to show the user an existing local image file; keep the line out of sentences and code fences."
+	);
+}
+
+/** Add or remove the prompt section depending on whether this terminal can draw images. */
+export function applyInlineImagePromptSection(options: { sections: Record<string, string> }): void {
+	if (getCapabilities().images !== "kitty") {
+		delete options.sections[INLINE_IMAGE_SECTION_NAME];
+		return;
+	}
+	options.sections[INLINE_IMAGE_SECTION_NAME] = inlineImagePromptSection();
+}
+
+// ---------------------------------------------------------------------------
 // Extension entry point
 // ---------------------------------------------------------------------------
 
 export default function inlineImageDisplay(pi: ExtensionAPI): void {
+	pi.on("before_agent_start", (event) => {
+		applyInlineImagePromptSection(event.systemPromptOptions);
+	});
+
 	pi.registerMarkdownTransformer(
 		(markdown, context) => {
 			try {
