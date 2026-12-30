@@ -160,7 +160,7 @@ describe("transformMarkdown", () => {
 		assert.equal(transform(markdown), markdown);
 	});
 
-	test("leaves user messages untouched while pi-zentui owns user message rendering", () => {
+	test("shows user messages as literal text while pi-zentui owns user message rendering", () => {
 		const file = writeTmp("zentui.png", PNG_1X1);
 		const markdown = `![shot](${file})`;
 		const symbol = Symbol.for("pi-zentui.prototype-patch-registry");
@@ -168,7 +168,7 @@ describe("transformMarkdown", () => {
 		const previous = Object.getOwnPropertyDescriptor(proto, symbol);
 		proto[symbol] = new Map([["user-message-render", { registration: {} }]]);
 		try {
-			assert.equal(transform(markdown, { messageType: "user" }), markdown);
+			assert.equal(transform(markdown, { messageType: "user" }), `\`${markdown}\``);
 			assert.ok(transform(markdown, { messageType: "assistant" }).includes("\x1b_G"));
 		} finally {
 			if (previous) Object.defineProperty(proto, symbol, previous);
@@ -191,20 +191,20 @@ describe("transformMarkdown", () => {
 		}
 	});
 
-	test("leaves remote URLs untouched", () => {
+	test("shows remote URLs as literal text", () => {
 		const markdown = "![remote](https://example.com/x.png)";
-		assert.equal(transform(markdown), markdown);
+		assert.equal(transform(markdown), `\`${markdown}\``);
 	});
 
-	test("leaves missing files untouched", () => {
+	test("shows missing files as literal text", () => {
 		const markdown = `![missing](${join(dir, "nope.png")})`;
-		assert.equal(transform(markdown), markdown);
+		assert.equal(transform(markdown), `\`${markdown}\``);
 	});
 
-	test("skips SVG files", () => {
+	test("shows SVG files as literal text", () => {
 		const file = writeTmp("vector.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>");
 		const markdown = `![svg](${file})`;
-		assert.equal(transform(markdown), markdown);
+		assert.equal(transform(markdown), `\`${markdown}\``);
 	});
 
 	test("skips while streaming", () => {
@@ -213,11 +213,11 @@ describe("transformMarkdown", () => {
 		assert.equal(transform(markdown, { isStreaming: true }), markdown);
 	});
 
-	test("does nothing on non-Kitty terminals", () => {
+	test("does nothing on non-Kitty terminals except showing literal image text", () => {
 		const file = writeTmp("nokitty.png", PNG_1X1);
 		setCapabilities({ images: null, trueColor: true, hyperlinks: true });
 		const markdown = `![shot](${file})`;
-		assert.equal(transform(markdown), markdown);
+		assert.equal(transform(markdown), `\`${markdown}\``);
 	});
 
 	test("renders JPEG via photon conversion", () => {
@@ -225,20 +225,20 @@ describe("transformMarkdown", () => {
 		assert.ok(transform(`![photo](${file})`).includes("\x1b_G"));
 	});
 
-	test("skips GIF by default and renders the first frame when displayGIF is true", () => {
+	test("skips GIF by default (literal text) and renders the first frame when displayGIF is true", () => {
 		const file = writeTmp("anim.gif", GIF_1X1);
 		const markdown = `![anim](${file})`;
-		assert.equal(transform(markdown), markdown);
+		assert.equal(transform(markdown), `\`${markdown}\``);
 
 		writeConfig({ displayGIF: true });
 		assert.ok(transform(markdown).includes("\x1b_G"));
 	});
 
-	test("skips files larger than maxImageSizeMB", () => {
+	test("shows files larger than maxImageSizeMB as literal text", () => {
 		const file = writeTmp("big.png", PNG_1X1);
 		const markdown = `![big](${file})`;
 		writeConfig({ maxImageSizeMB: 0.000001 });
-		assert.equal(transform(markdown), markdown);
+		assert.equal(transform(markdown), `\`${markdown}\``);
 	});
 
 	test("respects maxWidthCols", () => {
@@ -293,5 +293,15 @@ describe("transformMarkdown", () => {
 		const file = writeTmp("prose.png", PNG_1X1);
 		const markdown = `look at this ${file} please`;
 		assert.equal(transform(markdown), markdown);
+	});
+
+	test("leaves an unrenderable bare path as plain text (no code span needed)", () => {
+		const missing = join(dir, "nope.png");
+		assert.equal(transform(missing), missing);
+	});
+
+	test("falls back to a wider backtick fence when the line contains backticks", () => {
+		const markdown = "![a`b](https://example.com/x.png)";
+		assert.equal(transform(markdown), "``" + markdown + "``");
 	});
 });

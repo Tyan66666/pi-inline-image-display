@@ -409,11 +409,26 @@ export function isUserMessageRendererOverridden(): boolean {
 	}
 }
 
+/**
+ * Wrap a Markdown image line in an inline code span so it renders as its
+ * literal text. pi's Markdown renderer has no image token handling: a bare
+ * `![alt](path)` line collapses to just `alt`, hiding the path from the user.
+ */
+function literalImageLine(line: string): string {
+	const runs = line.match(/`+/g);
+	const longest = runs ? Math.max(...runs.map((run) => run.length)) : 0;
+	const fence = "`".repeat(longest + 1);
+	const pad = line.startsWith("`") || line.endsWith("`") ? " " : "";
+	return `${fence}${pad}${line}${pad}${fence}`;
+}
+
 function transformMarkdown(markdown: string, context: TransformContext): string {
 	if (!markdown.includes("![") && !/\.(png|jpe?g|webp|bmp|gif)\b/i.test(markdown)) return markdown;
 	if (context.isStreaming) return markdown;
-	if (context.messageType === "user" && isUserMessageRendererOverridden()) return markdown;
-	if (getCapabilities().images !== "kitty") return markdown;
+
+	const canRender =
+		getCapabilities().images === "kitty" &&
+		!(context.messageType === "user" && isUserMessageRendererOverridden());
 
 	const lines = markdown.split("\n");
 	let changed = false;
@@ -453,9 +468,17 @@ function transformMarkdown(markdown: string, context: TransformContext): string 
 			out.push(line);
 			continue;
 		}
-		const rendered = renderImageLines(target, context.availableWidth);
+		const rendered = canRender ? renderImageLines(target, context.availableWidth) : null;
 		if (!rendered) {
-			out.push(line);
+			// Fallback: keep the line visible. A bare path already renders as
+			// text; Markdown image syntax would collapse to its alt text, so
+			// wrap it in inline code to show the full line (alt + path).
+			if (imageMatch) {
+				out.push(literalImageLine(line));
+				changed = true;
+			} else {
+				out.push(line);
+			}
 			continue;
 		}
 		changed = true;
