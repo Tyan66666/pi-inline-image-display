@@ -327,6 +327,12 @@ const FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 // non-empty soft-break lines. ZWSP has visible width 0.
 const FILLER_LINE = "\u200b";
 
+// The Kitty escape sequence ends with ST (`ESC \`). Markdown treats a
+// trailing backslash as a hard-break marker and strips it, which would leave
+// the sequence unterminated. Appending a zero-width space after ST keeps the
+// backslash intact without adding visible width.
+const IMAGE_LINE_TERMINATOR = "\u200b";
+
 function renderImageLines(rawTarget: string, availableWidth: number): string[] | null {
 	const config = loadConfig(configPath());
 	const path = resolveLocalImagePath(rawTarget);
@@ -371,7 +377,7 @@ function renderImageLines(rawTarget: string, availableWidth: number): string[] |
 	);
 	if (!result) return null;
 
-	const lines = [result.sequence];
+	const lines = [`${result.sequence}${IMAGE_LINE_TERMINATOR}`];
 	for (let i = 0; i < result.rows - 1; i++) {
 		lines.push(FILLER_LINE);
 	}

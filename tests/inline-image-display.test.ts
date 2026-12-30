@@ -136,6 +136,9 @@ describe("transformMarkdown", () => {
 		assert.ok(imageIndex >= 0, "expected an image line");
 		assert.match(lines[imageIndex], /^\x1b_Ga=T,f=100,q=2/);
 		assert.ok(lines[imageIndex].includes("i="), "expected a kitty image id");
+		// ST (`ESC \\`) must survive markdown rendering: a trailing backslash is
+		// stripped as a hard-break marker, so a zero-width space follows it.
+		assert.ok(lines[imageIndex].endsWith("\x1b\\\u200b"), "expected a terminated kitty sequence");
 		// Filler lines follow the sequence so the TUI accounts for image height.
 		const filler = lines.slice(imageIndex + 1).filter((line) => line === "\u200b");
 		assert.ok(filler.length >= 0);
