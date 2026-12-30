@@ -60,6 +60,12 @@ All keys are optional; invalid values fall back to the defaults. The file is re-
 
 ## Install
 
+From npm:
+
+```bash
+pi install npm:pi-inline-image-display
+```
+
 From a local checkout:
 
 ```bash

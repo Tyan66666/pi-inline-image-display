@@ -15,6 +15,14 @@
     "ghostty"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Tyan66666/pi-inline-image-display.git"
+  },
+  "homepage": "https://github.com/Tyan66666/pi-inline-image-display#readme",
+  "bugs": {
+    "url": "https://github.com/Tyan66666/pi-inline-image-display/issues"
+  },
   "files": [
     "extensions/",
     "README.md",
