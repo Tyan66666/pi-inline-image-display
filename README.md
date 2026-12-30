@@ -1,0 +1,97 @@
+# pi-inline-image-display
+
+A [pi](https://github.com/earendil-works/pi-coding-agent) extension that renders standalone Markdown image lines pointing at local files as real inline images in the terminal.
+
+Write this in a message (assistant or user):
+
+```markdown
+![screenshot](/tmp/shot.png)
+```
+
+and in terminals that support the Kitty graphics protocol (Ghostty, Kitty, WezTerm, …) the picture appears right there, instead of the alt text.
+
+## What it does
+
+- Registers a Markdown transformer, so it only affects **display**. The session file and the model context keep the original Markdown text.
+- A line that is **only** an image — `![alt](path)`, `![alt](path "title")`, `![alt](<path with spaces>)` — is replaced with a Kitty image sequence plus invisible filler lines so the TUI accounts for the image's height.
+- Images embedded inside a text line stay as text.
+- Rendering happens only when:
+  - the message is finished (skipped while streaming),
+  - the terminal reports Kitty image support (`getCapabilities().images === "kitty"`),
+  - the target is a local file (absolute, `~/…`, relative to cwd, or `file://`).
+- Remote URLs (`http://`, `https://`), `data:` URIs and SVG files are left untouched.
+- Rendered output is cached per file path + mtime + size, so repeated redraws do not re-decode the image.
+- Conversion failures, missing files and oversized files fall back to the original Markdown line.
+
+## Supported formats
+
+| Format | Default | Notes |
+| --- | --- | --- |
+| PNG | ✅ | Sent as-is |
+| JPEG / WebP / BMP | ✅ | Converted to PNG synchronously with photon (bundled inside pi) |
+| GIF | ❌ | Set `"displayGIF": true` to render the first frame |
+| SVG | ❌ | Not supported |
+
+Transformers run synchronously, which is why non-PNG formats are decoded with the photon WASM module that ships inside pi rather than pi's async `convertToPng`.
+
+## Configuration
+
+Optional file at `~/.pi/agent/inline-image-display.json`:
+
+```json
+{
+  "displayGIF": false,
+  "maxImageSizeMB": 5,
+  "maxWidthCols": 60
+}
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `displayGIF` | `false` | Render the first frame of GIF files |
+| `maxImageSizeMB` | `5` | Skip images larger than this (MB) |
+| `maxWidthCols` | `60` | Maximum width in terminal columns; shrinks further on narrow windows |
+
+All keys are optional; invalid values fall back to the defaults. The file is re-read when its mtime or size changes, no restart needed.
+
+## Install
+
+From a local checkout:
+
+```bash
+pi install /path/to/pi-inline-image-display
+```
+
+Or load it directly for one session:
+
+```bash
+pi -e /path/to/pi-inline-image-display/extensions/inline-image-display.ts
+```
+
+Or symlink the extension into your extensions directory:
+
+```bash
+ln -s /path/to/pi-inline-image-display/extensions/inline-image-display.ts ~/.pi/agent/extensions/inline-image-display.ts
+```
+
+### tmux
+
+Inside tmux, pi does not detect Kitty support automatically. Force it:
+
+```bash
+PI_IMAGE_PROTOCOL=kitty pi
+```
+
+## Notes
+
+- Images start at column 0, matching how pi's built-in tool images are drawn; text in messages is padded one column.
+- Only standalone image lines are rendered. An image inline with prose, like `see ![x](/tmp/x.png)`, stays as Markdown text.
+- This extension does not fetch remote images — no network I/O happens in the render path.
+
+## Development
+
+```bash
+node --test tests/*.test.ts
+```
+
+Requires Node.js >= 22.19.0 (tests run the TypeScript files directly).
