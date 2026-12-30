@@ -16,9 +16,10 @@
  * - PNG files are sent as-is. Other formats (JPEG/WebP/BMP, and GIF first
  *   frame when `displayGIF` is true) are converted to PNG synchronously with
  *   photon (bundled inside pi) because transformers must be synchronous.
- * - Any line that cannot be rendered (remote URL, unsupported type, missing
- *   file, file too large, GIF disabled, non-Kitty terminal, conversion
- *   failure) is left untouched.
+ * - Any standalone image line that cannot be rendered (remote URL, unsupported
+ *   type, missing file, file too large, GIF disabled, conversion failure) is
+ *   wrapped in inline code so the full line stays visible. On non-Kitty
+ *   terminals the extension does nothing at all.
  */
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -45,6 +46,7 @@ interface InlineImageConfig {
 	displayGIF: boolean;
 	maxImageSizeMB: number;
 	maxWidthCols: number;
+	promptHint: boolean;
 }
 
 const CONFIG_PATH = join(homedir(), ".pi", "agent", "inline-image-display.json");
@@ -58,6 +60,7 @@ const DEFAULT_CONFIG: InlineImageConfig = {
 	displayGIF: false,
 	maxImageSizeMB: 5,
 	maxWidthCols: 60,
+	promptHint: true,
 };
 
 let configCache: { path: string; mtimeMs: number; size: number; config: InlineImageConfig } | undefined;
@@ -90,6 +93,7 @@ function loadConfig(path: string = CONFIG_PATH): InlineImageConfig {
 			displayGIF: typeof raw.displayGIF === "boolean" ? raw.displayGIF : DEFAULT_CONFIG.displayGIF,
 			maxImageSizeMB: positiveNumber(raw.maxImageSizeMB, DEFAULT_CONFIG.maxImageSizeMB),
 			maxWidthCols: positiveInteger(raw.maxWidthCols, DEFAULT_CONFIG.maxWidthCols),
+			promptHint: typeof raw.promptHint === "boolean" ? raw.promptHint : DEFAULT_CONFIG.promptHint,
 		};
 		configCache = { path, mtimeMs: stat.mtimeMs, size: stat.size, config };
 		return config;
@@ -423,12 +427,12 @@ function literalImageLine(line: string): string {
 }
 
 function transformMarkdown(markdown: string, context: TransformContext): string {
+	// Non-Kitty terminals: do nothing at all, not even the literal-code fallback.
+	if (getCapabilities().images !== "kitty") return markdown;
 	if (!markdown.includes("![") && !/\.(png|jpe?g|webp|bmp|gif)\b/i.test(markdown)) return markdown;
 	if (context.isStreaming) return markdown;
 
-	const canRender =
-		getCapabilities().images === "kitty" &&
-		!(context.messageType === "user" && isUserMessageRendererOverridden());
+	const canRender = !(context.messageType === "user" && isUserMessageRendererOverridden());
 
 	const lines = markdown.split("\n");
 	let changed = false;
@@ -496,22 +500,19 @@ const INLINE_IMAGE_SECTION_NAME = "inline_images";
 /**
  * Prompt section telling the model how to make an image show up: a standalone
  * Markdown image line (or bare local path) is rendered by the transformer.
- * Kept short and static so the structured prompt diff stays stable across turns.
  */
 export function inlineImagePromptSection(): string {
-	const config = loadConfig(configPath());
-	const formats = config.displayGIF ? "png, jpg, webp, bmp, gif (first frame)" : "png, jpg, webp, bmp";
 	return (
 		"Local image files are rendered inline in the user's terminal when they appear as a standalone line: " +
 		"`![alt](/path/to/image.png)` on its own line, or a bare local path on its own line. " +
-		`Supported formats: ${formats}. ` +
+		"Supported formats: png, jpg, webp, bmp. " +
 		"Use this to show the user an existing local image file; keep the line out of sentences and code fences."
 	);
 }
 
-/** Add or remove the prompt section depending on whether this terminal can draw images. */
+/** Add or remove the prompt section: only on Kitty terminals, and only when enabled in config. */
 export function applyInlineImagePromptSection(options: { sections: Record<string, string> }): void {
-	if (getCapabilities().images !== "kitty") {
+	if (getCapabilities().images !== "kitty" || !loadConfig(configPath()).promptHint) {
 		delete options.sections[INLINE_IMAGE_SECTION_NAME];
 		return;
 	}

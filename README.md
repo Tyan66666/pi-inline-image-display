@@ -21,8 +21,9 @@ and in terminals that support the Kitty graphics protocol (Ghostty, Kitty, WezTe
   - the target is a local file (absolute, `~/…`, relative to cwd, or `file://`).
 - Remote URLs (`http://`, `https://`), `data:` URIs and SVG files are not rendered.
 - Rendered output is cached per file path + mtime + size, so repeated redraws do not re-decode the image.
-- Anything that cannot be rendered (GIF when `displayGIF` is false, SVG, missing/oversized files, remote URLs, non-Kitty terminals, conversion failures) falls back to showing the full original line as inline code — `![alt](path)` — because pi's Markdown renderer would otherwise collapse it to just the alt text.
-- Injects a short `inline_images` section into the system prompt (via `before_agent_start` / `systemPromptOptions.sections`) on Kitty terminals, so the model knows it can show a local image to you by emitting a standalone `![alt](path)` line. The text is static and changes only when `displayGIF` changes, so the prompt stays cache-friendly.
+- On terminals without Kitty graphics support the extension does nothing at all.
+- Anything that cannot be rendered (GIF when `displayGIF` is false, SVG, missing/oversized files, remote URLs, conversion failures) falls back to showing the full original line as inline code — `![alt](path)` — because pi's Markdown renderer would otherwise collapse it to just the alt text.
+- Optionally adds a short note to the system prompt so the model knows it can show a local image with a standalone image line (controlled by `promptHint`).
 
 ## Supported formats
 
@@ -43,7 +44,8 @@ Optional file at `~/.pi/agent/inline-image-display.json`:
 {
   "displayGIF": false,
   "maxImageSizeMB": 5,
-  "maxWidthCols": 60
+  "maxWidthCols": 60,
+  "promptHint": true
 }
 ```
 
@@ -52,6 +54,7 @@ Optional file at `~/.pi/agent/inline-image-display.json`:
 | `displayGIF` | `false` | Render the first frame of GIF files |
 | `maxImageSizeMB` | `5` | Skip images larger than this (MB) |
 | `maxWidthCols` | `60` | Maximum width in terminal columns; shrinks further on narrow windows |
+| `promptHint` | `true` | Add a short system prompt note so the model knows standalone image lines render |
 
 All keys are optional; invalid values fall back to the defaults. The file is re-read when its mtime or size changes, no restart needed.
 

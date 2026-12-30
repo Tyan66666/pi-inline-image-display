@@ -119,6 +119,7 @@ describe("loadConfig", () => {
 			displayGIF: true,
 			maxImageSizeMB: DEFAULT_CONFIG.maxImageSizeMB,
 			maxWidthCols: DEFAULT_CONFIG.maxWidthCols,
+			promptHint: DEFAULT_CONFIG.promptHint,
 		});
 	});
 
@@ -140,9 +141,11 @@ describe("system prompt section", () => {
 		assert.doesNotMatch(options.sections.inline_images, /gif/);
 	});
 
-	test("mentions GIF only when displayGIF is enabled", () => {
-		writeConfig({ displayGIF: true });
-		assert.match(inlineImagePromptSection(), /gif \(first frame\)/);
+	test("removes the section when promptHint is disabled in config", () => {
+		writeConfig({ promptHint: false });
+		const options = { sections: { inline_images: "stale" } as Record<string, string> };
+		applyInlineImagePromptSection(options);
+		assert.equal(options.sections.inline_images, undefined);
 	});
 
 	test("removes the section on terminals without Kitty images", () => {
@@ -238,11 +241,11 @@ describe("transformMarkdown", () => {
 		assert.equal(transform(markdown, { isStreaming: true }), markdown);
 	});
 
-	test("does nothing on non-Kitty terminals except showing literal image text", () => {
+	test("does nothing on non-Kitty terminals", () => {
 		const file = writeTmp("nokitty.png", PNG_1X1);
 		setCapabilities({ images: null, trueColor: true, hyperlinks: true });
 		const markdown = `![shot](${file})`;
-		assert.equal(transform(markdown), `\`${markdown}\``);
+		assert.equal(transform(markdown), markdown);
 	});
 
 	test("renders JPEG via photon conversion", () => {
